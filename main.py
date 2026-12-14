@@ -23,7 +23,7 @@ import makefun_bot  # noqa: E402
 SOL = makefun_bot.LAMPORTS_PER_SOL
 
 # --- entry filters -----------------------------------------------------------
-MIN_REAL_SOL = 2.5          # real reserves needed before a buy is meaningful
+MIN_REAL_SOL = 10.0
 MAX_REAL_SOL = 45.0         # past this the curve is late / near graduation
 MIN_AGE_SEC = 0
 MAX_AGE_SEC = 1800
@@ -43,10 +43,10 @@ BUY_SLIPPAGE_BPS = 1200
 
 # --- position management -----------------------------------------------------
 MAX_POSITION_COST_SOL = 1.6
-ADD_MIN_GAIN = 99.0
-ADD_COOLDOWN_SEC = 90
-MAX_ADD_SOL = 0.5
-STOP_LOSS = 0.90            # sell if price <= 72% of average cost price
+ADD_MIN_GAIN = 0.08
+ADD_COOLDOWN_SEC = 60
+MAX_ADD_SOL = 0.4
+STOP_LOSS = 0.84
 TRAIL_ARM_GAIN = 0.35        # trailing stop arms after +60% peak gain
 TRAIL_KEEP = 0.80           # ... and exits 38% below the peak
 TRAIL_KEEP_BIG = 0.85       # tighter once peak gain passed +200%
@@ -260,7 +260,7 @@ class Bot:
                 sell, panic = True, True
             elif avg_cost > 0 and price <= avg_cost * STOP_LOSS:
                 sell, panic = True, True
-            elif gain >= 0.18:
+            elif gain >= 0.30:
                 sell = True
             elif peak_gain >= 2.0 and price < self.peak_price[mint] * TRAIL_KEEP_BIG:
                 sell = True
@@ -322,6 +322,17 @@ class Bot:
         if slots <= 0:
             return orders
         behind = self._behind_schedule()
+        # pacing: the guardrail needs 20 round trips inside the 6h final;
+        # loosen the reserve threshold only if turnover falls behind
+        min_real = MIN_REAL_SOL
+        done_or_open = self.round_trips + len(self.held_since)
+        expected = TARGET_ROUND_TRIPS * elapsed / FINAL_WINDOW_SEC if elapsed else 0
+        if elapsed > 1800 and done_or_open < expected * 0.7:
+            min_real = 5.0
+        if elapsed > 3600 and done_or_open < expected * 0.55:
+            min_real = 2.5
+        if elapsed > 14400 and done_or_open < 20:
+            min_real = 1.2
         candidates = []
         for mint in sorted(set(touched)):
             if mint in state.positions or mint in pending_mints:
@@ -333,7 +344,7 @@ class Bot:
             if c is None or curve is None or curve.complete:
                 continue
             real_sol = curve.real_quote_reserves / SOL
-            if not (MIN_REAL_SOL <= real_sol <= MAX_REAL_SOL):
+            if not (min_real <= real_sol <= MAX_REAL_SOL):
                 continue
             age = self.now - c.created_t
             if not (MIN_AGE_SEC <= age <= MAX_AGE_SEC):
