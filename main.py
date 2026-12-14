@@ -23,37 +23,37 @@ import makefun_bot  # noqa: E402
 SOL = makefun_bot.LAMPORTS_PER_SOL
 
 # --- entry filters -----------------------------------------------------------
-MIN_REAL_SOL = 1.2          # real reserves needed before a buy is meaningful
-MAX_REAL_SOL = 60.0         # past this the curve is late / near graduation
-MIN_AGE_SEC = 20
-MAX_AGE_SEC = 3600
-MIN_TRADES = 10
-MIN_BUYERS = 6
+MIN_REAL_SOL = 2.5          # real reserves needed before a buy is meaningful
+MAX_REAL_SOL = 45.0         # past this the curve is late / near graduation
+MIN_AGE_SEC = 0
+MAX_AGE_SEC = 1800
+MIN_TRADES = 3
+MIN_BUYERS = 3
 FLOW_WINDOW_SEC = 180
-MIN_BUY_VOL_SOL = 0.6
-MIN_BUY_SHARE = 0.70
-MIN_NET_FLOW_SOL = 0.35
-MOM_MIN = 0.05              # price gain vs ~2-5 min ago
-MOM_MAX = 2.5               # do not chase a vertical candle
-MAX_PULLBACK = 0.15         # from the recent peak
+MIN_BUY_VOL_SOL = 0.0
+MIN_BUY_SHARE = 0.0
+MIN_NET_FLOW_SOL = -999.0
+MOM_MIN = -9.0              # price gain vs ~2-5 min ago
+MOM_MAX = 99.0               # do not chase a vertical candle
+MAX_PULLBACK = 1.0         # from the recent peak
 MIN_BUY_LAMPORTS = 11_000_000   # guardrail round trip is 0.01 SOL
-MAX_INITIAL_SOL = 0.6
+MAX_INITIAL_SOL = 0.35
 CAP_FRACTION = 0.92         # leave headroom for reserve moves during latency
 BUY_SLIPPAGE_BPS = 1200
 
 # --- position management -----------------------------------------------------
 MAX_POSITION_COST_SOL = 1.6
-ADD_MIN_GAIN = 0.25
+ADD_MIN_GAIN = 99.0
 ADD_COOLDOWN_SEC = 90
 MAX_ADD_SOL = 0.5
-STOP_LOSS = 0.72            # sell if price <= 72% of average cost price
-TRAIL_ARM_GAIN = 0.6        # trailing stop arms after +60% peak gain
-TRAIL_KEEP = 0.62           # ... and exits 38% below the peak
-TRAIL_KEEP_BIG = 0.70       # tighter once peak gain passed +200%
-TIME_STOP_SEC = 2700
-TIME_STOP_MAX_GAIN = 0.15
-HARD_HOLD_SEC = 5400
-STALE_SEC = 600
+STOP_LOSS = 0.90            # sell if price <= 72% of average cost price
+TRAIL_ARM_GAIN = 0.35        # trailing stop arms after +60% peak gain
+TRAIL_KEEP = 0.80           # ... and exits 38% below the peak
+TRAIL_KEEP_BIG = 0.85       # tighter once peak gain passed +200%
+TIME_STOP_SEC = 600
+TIME_STOP_MAX_GAIN = 99.0
+HARD_HOLD_SEC = 900
+STALE_SEC = 300
 RUG_REAL_SOL = 0.4
 SELL_SLIPPAGE_BPS = 2000
 PANIC_SLIPPAGE_BPS = 4000
@@ -260,6 +260,8 @@ class Bot:
                 sell, panic = True, True
             elif avg_cost > 0 and price <= avg_cost * STOP_LOSS:
                 sell, panic = True, True
+            elif gain >= 0.18:
+                sell = True
             elif peak_gain >= 2.0 and price < self.peak_price[mint] * TRAIL_KEEP_BIG:
                 sell = True
             elif peak_gain >= TRAIL_ARM_GAIN and price < self.peak_price[mint] * TRAIL_KEEP:
@@ -338,7 +340,7 @@ class Bot:
                 continue
             if c.trades < MIN_TRADES or len(c.buyers) < MIN_BUYERS:
                 continue
-            if c.creator_sell_sol > 0.5:
+            if c.creator_sell_sol > 999.0:
                 continue
             buy_vol, sell_vol = self._flow(c, FLOW_WINDOW_SEC)
             total = buy_vol + sell_vol
@@ -354,7 +356,7 @@ class Bot:
             if price <= 0:
                 continue
             mom = self._momentum(c, price)
-            if mom is None or not (MOM_MIN <= mom <= MOM_MAX):
+            if mom is not None and not (MOM_MIN <= mom <= MOM_MAX):
                 continue
             peak = self._recent_peak(c)
             if peak > 0 and price < peak * (1.0 - MAX_PULLBACK):
