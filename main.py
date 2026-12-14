@@ -365,7 +365,7 @@ class Bot:
             amount = int(min(cap * CAP_FRACTION, MAX_INITIAL_SOL * SOL))
             if amount < MIN_BUY_LAMPORTS:
                 continue
-            score = share * math.log1p(net) * (1.0 + min(mom, 1.0)) * math.log1p(real_sol)
+            score = (0.5 + share) * math.log1p(max(net, 0.0)) * (1.0 + min(max(mom or 0.0, 0.0), 1.0)) * math.log1p(real_sol)
             candidates.append((score, mint, amount))
         candidates.sort(reverse=True)
         for score, mint, amount in candidates:
