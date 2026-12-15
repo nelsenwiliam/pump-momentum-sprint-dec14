@@ -1,9 +1,11 @@
 """Pump.fun 6H paper sprint bot (agent-fun/replay/v2, hello/batch/orders protocol).
 
 Strategy: confirmed-momentum entries on bonding curves that already attracted
-real SOL, full-cap initial sizing (the per-order cap is 1% of real reserves,
-so early orders are small), pyramiding into positions that keep rising, and
-fast exits: hard stop, gain-scaled trailing stop, sell-flow flip, stale tape,
+real SOL, gated on buy-dominant recent flow, non-negative momentum, a shallow
+pullback from the recent peak, and a creator who is not already dumping.
+Full-cap initial sizing (the per-order cap is 1% of real reserves, so early
+orders are small), pyramiding into positions that keep rising, and fast
+exits: hard stop, gain-scaled trailing stop, sell-flow flip, stale tape,
 reserve collapse and a time stop. The final window is 6 hours and the
 guardrail needs round trips of at least 0.01 SOL on at least 20 coins, so
 pacing loosens entries and shortens holds if turnover falls behind schedule.
@@ -30,12 +32,12 @@ MAX_AGE_SEC = 1800
 MIN_TRADES = 3
 MIN_BUYERS = 3
 FLOW_WINDOW_SEC = 180
-MIN_BUY_VOL_SOL = 0.0
-MIN_BUY_SHARE = 0.0
-MIN_NET_FLOW_SOL = -999.0
-MOM_MIN = -9.0              # price gain vs ~2-5 min ago
-MOM_MAX = 99.0               # do not chase a vertical candle
-MAX_PULLBACK = 1.0         # from the recent peak
+MIN_BUY_VOL_SOL = 0.8
+MIN_BUY_SHARE = 0.55
+MIN_NET_FLOW_SOL = 0.25
+MOM_MIN = -0.05             # price gain vs ~2-5 min ago
+MOM_MAX = 1.2               # do not chase a vertical candle
+MAX_PULLBACK = 0.30         # from the recent peak
 MIN_BUY_LAMPORTS = 11_000_000   # guardrail round trip is 0.01 SOL
 MAX_INITIAL_SOL = 0.35
 CAP_FRACTION = 0.92         # leave headroom for reserve moves during latency
@@ -43,14 +45,14 @@ BUY_SLIPPAGE_BPS = 1200
 
 # --- position management -----------------------------------------------------
 MAX_POSITION_COST_SOL = 1.6
-ADD_MIN_GAIN = 0.08
+ADD_MIN_GAIN = 0.04
 ADD_COOLDOWN_SEC = 60
 MAX_ADD_SOL = 0.4
-STOP_LOSS = 0.84
+STOP_LOSS = 0.88
 TRAIL_ARM_GAIN = 0.35        # trailing stop arms after +60% peak gain
 TRAIL_KEEP = 0.80           # ... and exits 38% below the peak
 TRAIL_KEEP_BIG = 0.85       # tighter once peak gain passed +200%
-TIME_STOP_SEC = 600
+TIME_STOP_SEC = 480
 TIME_STOP_MAX_GAIN = 99.0
 HARD_HOLD_SEC = 900
 STALE_SEC = 300
@@ -351,8 +353,8 @@ class Bot:
                 continue
             if c.trades < MIN_TRADES or len(c.buyers) < MIN_BUYERS:
                 continue
-            if c.creator_sell_sol > 999.0:
-                continue
+            if c.creator_sell_sol > 1.0:
+                continue  # creator already dumping: do not provide exit liquidity
             buy_vol, sell_vol = self._flow(c, FLOW_WINDOW_SEC)
             total = buy_vol + sell_vol
             if total <= 0:
